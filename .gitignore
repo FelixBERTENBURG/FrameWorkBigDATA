@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+raw_f1/
+/tmp/
+.env
+.DS_Store
