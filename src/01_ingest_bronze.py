@@ -1,12 +1,13 @@
 import os
-import re
 import urllib.request
-import zipfile
+
 import boto3
 
 BUCKET = os.environ.get("S3_BUCKET", "user-f-bertenburg-ece")
 TABLES = ["races.csv", "results.csv", "drivers.csv", "qualifying.csv"]
-DUMP_PAGE_URL = "https://api.jolpi.ca/data/dumps/csv/"
+MIRROR_BASE_URL = (
+    "https://raw.githubusercontent.com/toUpperCase78/formula1-datasets/master"
+)
 TMP_DIR = "/tmp/raw_f1"
 
 
@@ -29,16 +30,12 @@ def ensure_local_files() -> str:
         return local_work_dir
 
     os.makedirs(TMP_DIR, exist_ok=True)
-    if not all(os.path.exists(os.path.join(TMP_DIR, t)) for t in TABLES):
-        html = urllib.request.urlopen(DUMP_PAGE_URL).read().decode("utf-8")
-        match = re.search(r'https://[^"]+\.zip', html)
-        if not match:
-            raise RuntimeError("Impossible de trouver le lien ZIP sur Jolpica-F1.")
-        zip_path = os.path.join(TMP_DIR, "f1db_csv.zip")
-        urllib.request.urlretrieve(match.group(0), zip_path)
-        with zipfile.ZipFile(zip_path, "r") as zf:
-            for table in TABLES:
-                zf.extract(table, TMP_DIR)
+    for table in TABLES:
+        dest = os.path.join(TMP_DIR, table)
+        if not os.path.exists(dest):
+            url = f"{MIRROR_BASE_URL}/{table}"
+            print(f"[INFO] Downloading {table} from mirror...")
+            urllib.request.urlretrieve(url, dest)
     return TMP_DIR
 
 
