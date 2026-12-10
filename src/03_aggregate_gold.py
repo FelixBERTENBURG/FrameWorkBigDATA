@@ -14,7 +14,7 @@ def build_spark_session() -> SparkSession:
         endpoint = "https://" + endpoint
 
     builder = (
-        SparkSession.builder
+        SparkSession.builder.master("local[*]")
         .appName("F1-Gold-Pole-Conversion")
         .config("spark.hadoop.fs.s3a.endpoint", endpoint)
         .config("spark.hadoop.fs.s3a.access.key", os.environ["AWS_ACCESS_KEY_ID"])
