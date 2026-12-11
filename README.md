@@ -39,3 +39,23 @@ evidence/   screenshots of the S3 buckets after each step
 k8s/        Kubernetes manifests
 requirements.txt
 ```
+
+## Verification
+
+`04_verify_results.py` cross-checks the Silver data against known official results: the **2020 drivers' standings** must give Lewis Hamilton **347 points** (champion). The script exits with a non-zero code if the check fails, which stops `run_all.sh`.
+
+## Benchmark: PySpark vs DuckDB
+
+`05_benchmark.py` runs the same Gold aggregation with PySpark and with DuckDB (reading the Silver Parquet files on S3) and compares wall-clock time.
+
+| Engine | Run 1 (s) | Run 2 (s) | Run 3 (s) | Mean (s) |
+|---|---|---|---|---|
+| PySpark | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
+| DuckDB  | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
+
+_Interpretation: TBD. Expected: DuckDB wins on this small dataset (~MBs) because Spark pays JVM and scheduling overhead; Spark only pays off at much larger volumes or on a cluster._
+
+## Authors
+
+- **Félix Bertenburg**: ingestion (Bronze), Silver cleaning and audit, Gold aggregation
+- **Léo-Pol <LASTNAME>**: verification, benchmark, orchestration (`run_all.sh`), Kubernetes, documentation
