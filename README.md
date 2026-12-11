@@ -1,81 +1,80 @@
-# F1 Pole-to-Win Conversion — Big Data Pipeline
+# Conversion pole → victoire en F1 — Pipeline Big Data
 
-ECE Big Data Frameworks project (2026). Question: **how often does pole position turn into a race win, in each Formula 1 regulation era?** We answer it with a medallion pipeline (Bronze → Silver → Gold) on S3 object storage, processed with PySpark on Onyxia, then verify the data and benchmark PySpark against DuckDB.
+Projet ECE Big Data Frameworks (2026). Question : **à quelle fréquence la pole position se transforme-t-elle en victoire, selon chaque ère réglementaire de la Formule 1 ?** On y répond avec une architecture médaillon (Bronze → Silver → Gold) sur stockage objet S3, traitée avec PySpark sur Onyxia, puis on vérifie les données et on compare PySpark à DuckDB.
 
 ## Architecture
 
 ```
-F1 CSV dump ──► Bronze (raw CSV) ──► Silver (typed Parquet) ──► Gold (KPIs by era)
-                 s3://$S3_BUCKET/      s3://$S3_BUCKET/          s3://$S3_BUCKET/
-                 bronze/f1/            silver/f1/                gold/f1_pole_conversion/
-                                            │
-                                            ├──► 04 verification (2020 standings)
-                                            └──► 05 benchmark (PySpark vs DuckDB)
+Dump CSV F1 ──► Bronze (CSV brut) ──► Silver (Parquet typé) ──► Gold (KPIs par ère)
+                 s3://$S3_BUCKET/       s3://$S3_BUCKET/         s3://$S3_BUCKET/
+                 bronze/f1/             silver/f1/               gold/f1_pole_conversion/
+                                             │
+                                             ├──► 04 vérification (classement 2020)
+                                             └──► 05 benchmark (PySpark vs DuckDB)
 ```
 
-| Step | Script | What it does |
+| Étape | Script | Rôle |
 |---|---|---|
-| Bronze | `01_ingest_bronze.py` | Downloads `races`, `results`, `drivers`, `qualifying` CSVs and uploads them unchanged to S3 (boto3) |
-| Silver | `02_transform_silver.py` | Quality audit (DNFs, pit-lane starts, missing Q3, penalised polemen), `\N` → null, typed columns, Parquet |
-| Gold | `03_aggregate_gold.py` | Keeps grid = 1 starts, maps seasons to regulation eras, computes `pole_wins`, `pole_to_win_pct`, `avg_finish_pos` (Parquet + CSV) |
-| Check | `04_verify_results.py` | Rebuilds the 2020 drivers' standings from Silver and compares with the official FIA result |
-| Bench | `05_benchmark.py` | Runs the same Gold aggregation with PySpark and DuckDB on the Silver Parquet files |
+| Bronze | `01_ingest_bronze.py` | Télécharge `races`, `results`, `drivers`, `qualifying` (CSV) et les dépose tels quels sur S3 (boto3) |
+| Silver | `02_transform_silver.py` | Audit qualité (abandons, départs des stands, Q3 manquants, polemen pénalisés), `\N` → null, typage, Parquet |
+| Gold | `03_aggregate_gold.py` | Garde les départs en grid = 1, associe chaque saison à une ère, calcule `pole_wins`, `pole_to_win_pct`, `avg_finish_pos` (Parquet + CSV) |
+| Contrôle | `04_verify_results.py` | Recalcule le classement pilotes 2020 depuis le Silver et le compare au résultat officiel FIA |
+| Bench | `05_benchmark.py` | Exécute la même agrégation Gold avec PySpark et DuckDB sur les Parquet Silver |
 
-Spark runs in `local[*]` mode inside the Onyxia service and reads S3 (MinIO) through `s3a://`; DuckDB reads it through its `httpfs` extension.
+Spark tourne en mode `local[*]` dans le service Onyxia et lit S3 (MinIO) via `s3a://` ; DuckDB le lit via son extension `httpfs`.
 
-## How to run
+## Exécution
 
-On an Onyxia **VSCode-PySpark** (or Jupyter-PySpark) service, which injects the S3 credentials (`AWS_S3_ENDPOINT`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`):
+Sur un service Onyxia **VSCode-PySpark** (ou Jupyter-PySpark), qui injecte les identifiants S3 (`AWS_S3_ENDPOINT`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`) :
 
 ```bash
 git clone https://github.com/FelixBERTENBURG/FrameWorkBigDATA.git && cd FrameWorkBigDATA
 pip install -r requirements.txt
-export S3_BUCKET=user-<your-onyxia-username>   # your personal Onyxia bucket
-./src/run_all.sh                                # steps 01 → 05, stops at the first error
-./src/run_all.sh 04 05                          # or only some steps
-BENCH_RUNS=5 python3 src/05_benchmark.py        # benchmark with more runs (default 3)
+export S3_BUCKET=user-<identifiant-onyxia>     # votre bucket personnel Onyxia
+./src/run_all.sh                                # étapes 01 → 05, arrêt à la première erreur
+./src/run_all.sh 04 05                          # ou seulement certaines étapes
+BENCH_RUNS=5 python3 src/05_benchmark.py        # benchmark avec plus de runs (3 par défaut)
 ```
 
-`run_all.sh` refuses to start if `S3_BUCKET` or the AWS variables are missing.
+`run_all.sh` refuse de démarrer si `S3_BUCKET` ou les variables AWS sont absentes.
 
-## Results
+## Résultats
 
-| Era | Pole starts | Pole wins | Pole → win | Avg. finish |
+| Ère | Départs en pole | Victoires | Pole → victoire | Pos. moy. à l'arrivée |
 |---|---|---|---|---|
-| 1950–1982 Classic | 384 | 132 | 34.38 % | 7.13 |
-| 1983–1993 Turbo / Active | 175 | 72 | 41.14 % | 6.55 |
-| 1994–2008 V10 / V8 / Refuel | 255 | 112 | 43.92 % | 5.43 |
-| 2009–2013 KERS / DRS | 94 | 46 | 48.94 % | 3.95 |
-| 2014–2021 Hybrid V6 | 151 | 79 | 52.32 % | 3.29 |
+| 1950–1982 Classique | 384 | 132 | 34,38 % | 7,13 |
+| 1983–1993 Turbo / Active | 175 | 72 | 41,14 % | 6,55 |
+| 1994–2008 V10 / V8 / Ravitaillement | 255 | 112 | 43,92 % | 5,43 |
+| 2009–2013 KERS / DRS | 94 | 46 | 48,94 % | 3,95 |
+| 2014–2021 Hybride V6 | 151 | 79 | 52,32 % | 3,29 |
 
-Pole position has become steadily more decisive: from about 1 win in 3 in the early decades to more than 1 in 2 in the hybrid era. The 2022+ ground-effect era is defined in the code but has no rows, because our source dump stops at the 2021 season.
+La pole est devenue de plus en plus décisive : environ 1 victoire sur 3 dans les premières décennies, plus d'1 sur 2 à l'ère hybride. L'ère « effet de sol » (2022+) est prévue dans le code mais reste vide, car notre source s'arrête à la saison 2021.
 
-## Verification
+## Vérification
 
-`04_verify_results.py` sums race points per driver for 2020 from the Silver layer. It finds 17 Grands Prix and **Lewis Hamilton = 347 pts with 11 wins**, matching the official FIA standings (Bottas 223, Verstappen 214 follow). The script exits with code 1 on a mismatch, which stops `run_all.sh`.
+`04_verify_results.py` additionne les points par pilote pour 2020 à partir de la couche Silver. Il trouve 17 Grands Prix et **Lewis Hamilton = 347 pts avec 11 victoires**, conforme au classement officiel FIA (suivi de Bottas 223 et Verstappen 214). Le script sort avec le code 1 en cas d'écart, ce qui arrête `run_all.sh`.
 
-## Benchmark: PySpark vs DuckDB
+## Benchmark : PySpark vs DuckDB
 
-Same Gold query, same Silver Parquet files on S3, 3 runs each (`evidence/04_benchmark.png`):
+Même requête Gold, mêmes fichiers Parquet Silver sur S3, 3 runs chacun (`evidence/04_benchmark.png`) :
 
-| Engine | Startup | Best run | Mean run |
+| Moteur | Démarrage | Meilleur run | Run moyen |
 |---|---|---|---|
-| PySpark (`local[*]`) | 12.645 s | 2.607 s | 6.597 s |
-| DuckDB (in-process) | 0.213 s | 0.051 s | 0.076 s |
+| PySpark (`local[*]`) | 12,645 s | 2,607 s | 6,597 s |
+| DuckDB (in-process) | 0,213 s | 0,051 s | 0,076 s |
 
-Both engines return identical results. DuckDB is **~87× faster** on the mean (startup excluded). At this scale (a few MB) Spark's JVM, task scheduling and shuffle overhead dominate, while DuckDB runs a vectorised query in a single process. Spark only pays off when data no longer fits on one machine or when running on a real cluster.
+Les deux moteurs donnent des résultats identiques. DuckDB est **~87× plus rapide** en moyenne (hors démarrage). À cette échelle (quelques Mo), le coût de la JVM, de l'ordonnancement des tâches et du shuffle de Spark domine, alors que DuckDB exécute une requête vectorisée dans un seul processus. Spark ne devient rentable que lorsque les données ne tiennent plus sur une machine ou sur un vrai cluster.
 
-## Repository layout
+## Organisation du dépôt
 
 ```
-src/        01–05 pipeline scripts + run_all.sh
+src/        scripts 01–05 du pipeline + run_all.sh
 evidence/   01_s3_bronze.png, 02_verification.png, 03_s3_gold.png, 04_benchmark.png
-k8s/        reserved for Kubernetes manifests (empty for now)
+k8s/        réservé aux manifests Kubernetes (vide pour l'instant)
 requirements.txt   pyspark, boto3, duckdb
 ```
 
-## Authors
+## Auteurs
 
-- **Félix Bertenburg**: ingestion (Bronze), Silver cleaning and audit, Gold aggregation
-- **Léo-Pol Bernard-Chaussée**: verification, benchmark, orchestration (`run_all.sh`), documentation
-EOF
+- **Félix Bertenburg** : ingestion (Bronze), nettoyage et audit Silver, agrégation Gold
+- **Léo-Pol Bernard-Chaussée** : vérification, benchmark, orchestration (`run_all.sh`), documentation
